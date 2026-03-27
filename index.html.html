@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SES Kiosk</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#0b1f3a;color:white;}
+#header{display:flex;align-items:center;background:#FF6600;padding:10px 20px;}
+#header h1{margin:0;}
+#container{display:flex;height:calc(100vh - 80px);overflow:hidden;}
+#leftPanel{width:50%;padding:15px;overflow-y:auto;}
+#active{width:50%;padding:20px;background:#13294b;display:flex;flex-direction:column;position:relative;}
+#activeList{overflow-y:auto;flex-grow:1;}
+#names{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+.card{padding:12px;border-radius:8px;font-size:15px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:60px;}
+.inactive{background:#2c3e50;}
+.active{background:#27ae60;}
+.smallLabel{font-size:11px;color:#ccc;}
+#activeList li{margin:6px 0;padding:10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;background:#13294b;}
+.switch{position:relative;display:inline-block;width:42px;height:22px;}
+.switch input{display:none;}
+.slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ccc;border-radius:22px;transition:.3s;}
+input:checked + .slider{background:#27ae60;}
+.slider:before{position:absolute;content:"";height:18px;width:18px;left:2px;bottom:2px;background:white;border-radius:50%;transition:.3s;}
+input:checked + .slider:before{transform:translateX(20px);}
+#reasonModal,#guestModal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);justify-content:center;align-items:center;}
+.modalContent{background:white;color:black;padding:20px;border-radius:10px;width:300px;text-align:center;}
+.reasonBtn,.guestSubmitBtn,.guestCancelBtn{width:100%;margin:5px 0;padding:10px;background:#FF6600;color:white;border:none;border-radius:6px;cursor:pointer;}
+.guestCancelBtn{background:#c0392b;}
+#otherInput,#guestNameInput,#guestOtherOrgInput{width:90%;padding:5px;margin:5px 0;}
+@keyframes flash {0%{background:#c0392b;}50%{background:#fff;}100%{background:#c0392b;}}
+#bottomRightButtons {position:absolute;bottom:20px;right:20px;display:flex;gap:10px;width:auto;}
+#bottomRightButtons button{flex:1;padding:12px;font-size:16px;border-radius:8px;border:none;color:white;cursor:pointer;}
+#clearAllBtn{background:#c0392b;}
+#clearAllMembersBtn{background:#2980b9;}
+</style>
+</head>
+<body>
+<div id="header"><h1>SES Goulburn Sign In / Out</h1></div>
+<div id="container">
+  <div id="leftPanel">
+    <div id="names"></div>
+  </div>
+  <div id="active">
+    <button id="guestLoginBtn" style="margin-bottom:15px;padding:10px;font-size:16px;background:#FF6600;color:white;border:none;border-radius:8px;width:100%;">Guest Login</button>
+    <h2>🟢 On Duty</h2>
+    <ul id="activeList"></ul>
+    <div id="bottomRightButtons">
+      <button id="clearAllBtn">Sign Out All Guests</button>
+      <button id="clearAllMembersBtn">Sign Out All Members</button>
+    </div>
+  </div>
+</div>
+
+<!-- Reason Modal -->
+<div id="reasonModal">
+  <div class="modalContent">
+    <h3>Reason for Leaving</h3>
+    <button class="reasonBtn">Call Out</button>
+    <button class="reasonBtn">Muster</button>
+    <button class="reasonBtn">Training</button>
+    <button class="reasonBtn">Admin</button>
+    <input id="otherInput" placeholder="Specify Reason">
+    <button id="otherSubmit" class="reasonBtn">Submit</button>
+    <button id="reasonCancel" class="guestCancelBtn">Cancel</button>
+  </div>
+</div>
+
+<!-- Guest Modal -->
+<div id="guestModal">
+  <div class="modalContent">
+    <h3>Guest Login</h3>
+    <input id="guestNameInput" placeholder="Guest Name"><br>
+    <select id="guestOrgSelect" style="width:95%;padding:5px;margin:5px 0;">
+      <option value="SES" selected>SES</option>
+      <option value="Police">Police</option>
+      <option value="Fire">Fire</option>
+      <option value="Ambulance">Ambulance</option>
+      <option value="Council">Council</option>
+      <option value="Visitor">Visitor</option>
+      <option value="Other">Other</option>
+    </select>
+    <input id="guestOtherOrgInput" placeholder="Specify Organization" style="display:none;"><br>
+    <button id="guestSubmitBtn" class="guestSubmitBtn">Submit</button>
+    <button id="guestCancelBtn" class="guestCancelBtn">Cancel</button>
+  </div>
+</div>
+
+<script>
+// CONFIG
+const SHEET_URL="https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec";
+
+// MEMBERS
+const members=[
+  {id:"40059468", name:"Amanda Sichler"},
+  {id:"40062552", name:"Angus Ross"},
+  {id:"40064089", name:"Benjamin Mckenna"},
+  {id:"40036438", name:"Bonnie-Anne McMahon (Bonnie)"},
+  {id:"40059491", name:"Brodie Hollingsworth"},
+  {id:"40059188", name:"Bruce Fischer"},
+  {id:"40060530", name:"Chloe Croker"},
+  {id:"40063378", name:"Codi Sichler"},
+  {id:"40043426", name:"Colin Penfold"},
+  {id:"40045615", name:"Craig Brown"},
+  {id:"40034220", name:"Darren Waite"},
+  {id:"40017723", name:"Daryl Skinner"},
+  {id:"40065006", name:"David Chandler"},
+  {id:"40062158", name:"Declan Dowd"},
+  {id:"40023790", name:"Gary Abbott"},
+  {id:"40063076", name:"Giovanni Flores-Condezo"},
+  {id:"40047512", name:"Jason Shepherd"},
+  {id:"40063259", name:"Jeremy Wise"},
+  {id:"40026631", name:"Jonathon Duncan"},
+  {id:"40062990", name:"Joshua Gadney"},
+  {id:"40058904", name:"Kevin Masoni"},
+  {id:"40060263", name:"Kieran Southall"},
+  {id:"40064830", name:"Liam Mcpherson"},
+  {id:"40063251", name:"Lynette Alt"},
+  {id:"40063080", name:"Matt Gadney"},
+  {id:"40060310", name:"Matthew Luff"},
+  {id:"40036437", name:"Matthew McMahon"},
+  {id:"40063018", name:"Melvin Perez"},
+  {id:"40022456", name:"Michael Maas"},
+  {id:"40061646", name:"Mitchell Waller"},
+  {id:"40024121", name:"Mitchell Van Baardwijk (Mitch)"},
+  {id:"40063377", name:"Nate Sichler"},
+  {id:"40064563", name:"Nathan Lucas"},
+  {id:"40063376", name:"Nelson Palomares"},
+  {id:"40064518", name:"Oscar Raynolds"},
+  {id:"40059435", name:"Rebecca Cropper"},
+  {id:"40063225", name:"Rebecca Makhoul (BEC)"},
+  {id:"40062948", name:"Rick Lawrence Aleria"},
+  {id:"40063017", name:"Rodel Vicente"},
+  {id:"40010147", name:"Rodney Whittle"},
+  {id:"40064018", name:"Ryan Laker"},
+  {id:"40060888", name:"Sean Flanagan"},
+  {id:"40006206", name:"Stuart Mawbey"},
+  {id:"40064210", name:"Terence O'leary (Terry)"},
+  {id:"40064808", name:"Toby Alchin"},
+  {id:"40050442", name:"Trent Dawson"},
+  {id:"40056562", name:"William Robinson"},
+  {id:"40042420", name:"Zachary Brown"}
+];
+
+// STATE
+let activeUsers = {};
+let signOutTarget = null;
+let multiSignOutTargets = null;
+
+// STORAGE
+function save(){localStorage.setItem("activeUsers",JSON.stringify(activeUsers));}
+function load(){const s=localStorage.getItem("activeUsers");if(s)activeUsers=JSON.parse(s);}
+
+// LOG
+function log(data){
+  if(navigator.onLine){
+    fetch(SHEET_URL,{method:"POST",body:JSON.stringify(data)});
+  } else {
+    let offlineLogs=JSON.parse(localStorage.getItem("offlineLogs")||"[]");
+    offlineLogs.push(data);
+    localStorage.setItem("offlineLogs",JSON.stringify(offlineLogs));
+  }
+}
+
+// SYNC OFFLINE LOGS
+window.addEventListener("online",()=>{
+  let offlineLogs=JSON.parse(localStorage.getItem("offlineLogs")||"[]");
+  offlineLogs.forEach(d=>fetch(SHEET_URL,{method:"POST",body:JSON.stringify(d)}));
+  localStorage.removeItem("offlineLogs");
+});
+
+// ELEMENTS
+const names=document.getElementById("names");
+const activeList=document.getElementById("activeList");
+const modal=document.getElementById("reasonModal");
+const otherInput=document.getElementById("otherInput");
+const guestLoginBtn=document.getElementById("guestLoginBtn");
+const clearAllBtn=document.getElementById("clearAllBtn");
+const clearAllMembersBtn=document.getElementById("clearAllMembersBtn");
+const guestModal=document.getElementById("guestModal");
+const guestNameInput=document.getElementById("guestNameInput");
+const guestOrgSelect=document.getElementById("guestOrgSelect");
+const guestOtherOrgInput=document.getElementById("guestOtherOrgInput");
+const guestSubmitBtn=document.getElementById("guestSubmitBtn");
+const guestCancelBtn=document.getElementById("guestCancelBtn");
+const reasonCancelBtn=document.getElementById("reasonCancel");
+
+// RENDER LEFT PANEL
+function render(){
+  names.innerHTML="";
+  const allPeople=[...members.map(m=>({...m,guest:false}))];
+  Object.keys(activeUsers).forEach(name=>{
+    if(activeUsers[name].guest) allPeople.push({name,guest:true});
+  });
+  allPeople.sort((a,b)=>{
+    const aActive=activeUsers[a.name]?1:0;
+    const bActive=activeUsers[b.name]?1:0;
+    if(aActive && bActive) return new Date(activeUsers[b.name].signInTime)-new Date(activeUsers[a.name].signInTime);
+    if(aActive) return -1;
+    if(bActive) return 1;
+    return (a.name||"").localeCompare(b.name||"");
+  });
+  allPeople.forEach(p=>{
+    const isActive=activeUsers[p.name]?true:false;
+    const d=document.createElement("div");
+    d.className="card "+(isActive?"active":"inactive");
+    const company=isActive?activeUsers[p.name].company:(p.guest?"Guest":"SES");
+    d.innerHTML=`<div>${p.name}<div class="smallLabel">${company}</div></div>`;
+    d.onclick=()=>{
+      if(isActive) openReasonModal([p.name]);
+      else{
+        const sessionId=Date.now()+"-"+Math.random();
+        activeUsers[p.name]={company,auto24:true,sessionId,signInTime:new Date(),guest:p.guest};
+        save(); render(); renderActive();
+        log({name:p.name,company,signInTime:new Date(),sessionId});
+      }
+    };
+    names.appendChild(d);
+  });
+}
+
+// RENDER ACTIVE LIST
+function renderActive(){
+  activeList.innerHTML="";
+  Object.keys(activeUsers).forEach(n=>{
+    const u=activeUsers[n];
+    const li=document.createElement("li");
+    const info=document.createElement("div");
+    info.innerHTML=`🟢 ${n}<div class="smallLabel">${u.company}</div>`;
+    info.style.cursor="pointer";
+    info.onclick=()=>{openReasonModal([n]);}
+    li.appendChild(info);
+
+    const right=document.createElement("div");
+    right.style.display="flex";
+    right.style.alignItems="center";
+    right.style.gap="8px";
+
+    const badge=document.createElement("span");
+    badge.style.fontSize="12px";
+    badge.style.padding="4px 8px";
+    badge.style.borderRadius="6px";
+    badge.style.fontWeight="bold";
+
+    function updateBadge(){badge.textContent=u.auto24?"24hr ON":"24hr OFF"; badge.style.background=u.auto24?"#27ae60":"#7f8c8d";}
+    updateBadge();
+
+    const toggle=document.createElement("label");
+    toggle.className="switch";
+    const input=document.createElement("input");
+    input.type="checkbox";
+    input.checked=u.auto24;
+    input.onclick=(e)=>{ e.stopPropagation(); u.auto24=input.checked; updateBadge(); save(); log({sessionId:u.sessionId,auto24:u.auto24}); };
+    const slider=document.createElement("span");
+    slider.className="slider";
+    toggle.appendChild(input);
+    toggle.appendChild(slider);
+    right.appendChild(badge);
+    right.appendChild(toggle);
+    li.appendChild(right);
+    activeList.appendChild(li);
+
+    const clockSpan=document.createElement("span");
+    clockSpan.style.marginLeft="10px";
+    info.appendChild(clockSpan);
+
+    function updateTimer(){
+      const now=new Date();
+      const diffHrs=(now-new Date(u.signInTime))/1000/60/60;
+      clockSpan.textContent=diffHrs.toFixed(2)+"h";
+      li.style.animation="";
+      li.style.background="#13294b";
+      if(diffHrs>=12){ li.style.animation="flash 1s infinite"; }
+      else if(diffHrs>=10) li.style.background="#c0392b";
+      else if(diffHrs>=6) li.style.background="#f1c40f";
+    }
+    updateTimer();
+    setInterval(updateTimer,60000);
+  });
+}
+
+// REASON MODAL
+function openReasonModal(targets){ multiSignOutTargets=targets; modal.style.display="flex"; }
+document.querySelectorAll(".reasonBtn").forEach(btn=>{ btn.onclick=()=>finishSignOut(btn.textContent); });
+document.getElementById("otherSubmit").onclick=()=>finishSignOut(document.getElementById("otherInput").value);
+reasonCancelBtn.onclick=()=>{ multiSignOutTargets=null; modal.style.display="none"; }
+function finishSignOut(reason){
+  if(!reason) return;
+  multiSignOutTargets.forEach(name=>{
+    const u=activeUsers[name]; if(!u) return;
+    log({name,reason,signOutTime:new Date(),sessionId:u.sessionId});
+    delete activeUsers[name];
+  });
+  multiSignOutTargets=null;
+  modal.style.display="none";
+  save(); render(); renderActive();
+}
+
+// GUEST MODAL
+guestLoginBtn.onclick=()=>{
+  guestModal.style.display="flex";
+  guestNameInput.value=""; guestOtherOrgInput.value=""; guestOrgSelect.value="SES"; guestOtherOrgInput.style.display="none";
+}
+guestCancelBtn.onclick=()=>guestModal.style.display="none";
+guestOrgSelect.onchange=()=>{ guestOtherOrgInput.style.display=(guestOrgSelect.value==="Other")?"block":"none"; }
+guestSubmitBtn.onclick=()=>{
+  const name=guestNameInput.value.trim();
+  if(!name) return alert("Enter guest name");
+  let company=guestOrgSelect.value;
+  if(company==="Other"){ company=guestOtherOrgInput.value.trim(); if(!company) return alert("Enter organization"); }
+  const sessionId=Date.now()+"-"+Math.random();
+  activeUsers[name]={company,auto24:true,sessionId,signInTime:new Date(),guest:true};
+  save(); render(); renderActive(); log({name,company,signInTime:new Date(),sessionId});
+  guestModal.style.display="none";
+}
+
+// SIGN OUT ALL
+clearAllBtn.onclick=()=>{ const guests=Object.keys(activeUsers).filter(k=>activeUsers[k].guest); if(guests.length) openReasonModal(guests); }
+clearAllMembersBtn.onclick=()=>{ const members=Object.keys(activeUsers).filter(k=>!activeUsers[k].guest); if(members.length) openReasonModal(members); }
+
+// INIT
+load(); render(); renderActive();
+</script>
+</body>
+</html>
